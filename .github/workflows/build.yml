@@ -1,0 +1,47 @@
+name: Build Android APK
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.24.5"
+          channel: stable
+          cache: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Generate Android platform
+        run: |
+          flutter create --platforms=android .
+          rm -rf test
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("android/app/src/main/AndroidManifest.xml")
+          s=p.read_text()
+          if "android.permission.READ_MEDIA_IMAGES" not in s:
+              s=s.replace("<manifest", '<manifest')
+              s=s.replace("<application", '    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>\n    <application')
+          p.write_text(s)
+          PY
+      - name: Build release APK
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: men-gawzak-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
